@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "daybook-demo",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["scripts/demo.sh"],
+      "port": 8420
+    },
+    {
+      "name": "daybook",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "day", "serve", "--port", "8421"],
+      "port": 8421
+    }
+  ]
+}

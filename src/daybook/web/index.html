@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daybook</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand"><b>Daybook</b><span class="sub" id="sub">loading</span></div>
+    <div class="tools">
+      <label class="srch"><span>&#9906;</span>
+        <input id="q" type="search" placeholder="Search entries" autocomplete="off">
+      </label>
+      <button class="ghost" id="exp" title="Download this tenant as Markdown">Export</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <aside>
+      <p class="eyebrow">Tenants</p>
+      <div class="rail" id="rail" role="tablist"></div>
+      <div class="railfoot" id="railfoot"></div>
+    </aside>
+
+    <main>
+      <div class="week" id="week"></div>
+      <form class="comp" id="comp" autocomplete="off">
+        <textarea id="ta" rows="2" placeholder="&hellip;"></textarea>
+        <div class="comprow" id="comprow"></div>
+      </form>
+      <div class="tl" id="tl"></div>
+    </main>
+
+    <aside class="stats" id="stats"></aside>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

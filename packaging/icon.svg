@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Daybook</title>
+  <!--
+    One diary, four sections. The coloured tabs are the tenants (work,
+    personal, health, learning) in the same hues the app uses, so the icon
+    says what the product does rather than just "notebook".
+  -->
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#24333E"/>
+      <stop offset="0.55" stop-color="#161F27"/>
+      <stop offset="1" stop-color="#0B1015"/>
+    </linearGradient>
+
+    <radialGradient id="glow" cx="0.26" cy="0.16" r="0.72">
+      <stop offset="0" stop-color="#4FB3B8" stop-opacity="0.30"/>
+      <stop offset="0.55" stop-color="#4FB3B8" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#4FB3B8" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="paper" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#FCFDFE"/>
+      <stop offset="0.62" stop-color="#EDF1F5"/>
+      <stop offset="1" stop-color="#D8E0E7"/>
+    </linearGradient>
+
+    <linearGradient id="spine" x1="0" y1="0" x2="1" y2="0.4">
+      <stop offset="0" stop-color="#2E3E4A"/>
+      <stop offset="1" stop-color="#1C2831"/>
+    </linearGradient>
+
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <filter id="cast" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="26" stdDeviation="30" flood-color="#000000" flood-opacity="0.42"/>
+    </filter>
+
+    <!-- Tabs sit behind the cover, so their left ends must not show. -->
+    <clipPath id="tabclip">
+      <rect x="648" y="250" width="120" height="540"/>
+    </clipPath>
+  </defs>
+
+  <!-- squircle ground -->
+  <g>
+    <rect x="100" y="100" width="824" height="824" rx="186" ry="186" fill="url(#ground)"/>
+    <rect x="100" y="100" width="824" height="824" rx="186" ry="186" fill="url(#glow)"/>
+    <rect x="100.5" y="100.5" width="823" height="823" rx="185.5" ry="185.5"
+          fill="none" stroke="url(#rim)" stroke-width="3"/>
+  </g>
+
+  <g filter="url(#cast)">
+    <!-- tenant tabs, clipped so they emerge from behind the cover -->
+    <g clip-path="url(#tabclip)">
+      <rect x="560" y="300" width="164" height="86" rx="30" fill="#2F5FD8"/>
+      <rect x="560" y="410" width="164" height="86" rx="30" fill="#C2622D"/>
+      <rect x="560" y="520" width="164" height="86" rx="30" fill="#1F7A5C"/>
+      <rect x="560" y="630" width="164" height="86" rx="30" fill="#7B4BA8"/>
+    </g>
+
+    <!-- cover -->
+    <rect x="300" y="262" width="350" height="500" rx="34" fill="url(#paper)"/>
+    <!-- spine -->
+    <path d="M334 262 h-0 a34 34 0 0 0-34 34 v432 a34 34 0 0 0 34 34 h30 V262 z"
+          fill="url(#spine)"/>
+    <rect x="364" y="262" width="9" height="500" fill="#0B1015" opacity="0.14"/>
+
+    <!-- ruled lines: three full, one short, so the page reads as written on -->
+    <g fill="#26313B" opacity="0.30">
+      <rect x="412" y="372" width="186" height="17" rx="8.5"/>
+      <rect x="412" y="438" width="186" height="17" rx="8.5"/>
+      <rect x="412" y="504" width="186" height="17" rx="8.5"/>
+      <rect x="412" y="570" width="112" height="17" rx="8.5"/>
+    </g>
+
+    <!-- top edge highlight on the cover -->
+    <path d="M334 262 h282 a34 34 0 0 1 34 34 v10 H300 v-10 a34 34 0 0 1 34-34 z"
+          fill="#FFFFFF" opacity="0.55"/>
+  </g>
+</svg>

@@ -1,0 +1,18 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# local diary databases
+*.db
+*.db-wal
+*.db-shm
+.daybook/
+packaging/build/
+packaging/dist/

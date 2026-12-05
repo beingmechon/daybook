@@ -1,0 +1,39 @@
+[project]
+name = "daybook"
+version = "0.1.0"
+description = "Self-hosted, tenant-scoped diary for logging day-to-day activity"
+readme = "README.md"
+authors = [
+    { name = "bharanishraj", email = "bharanishraj@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "cryptography>=44",
+    "fastapi>=0.115",
+    "pyobjc-framework-localauthentication>=10.3",
+    "pyobjc-framework-security>=10.3",
+    "pywebview>=5.3",
+    "rich>=13.9",
+    "typer>=0.15",
+    "uvicorn[standard]>=0.32",
+]
+
+[project.scripts]
+day = "daybook.cli:main"
+daybook = "daybook.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.11.3,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "cairosvg>=2.7",
+    "httpx>=0.28",
+    "pyinstaller>=6.11",
+    "pytest>=8.3",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

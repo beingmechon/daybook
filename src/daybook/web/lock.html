@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daybook</title>
+<style>
+:root{
+  --paper:#12161B; --surface:#191E25; --surface-2:#1F252D;
+  --ink:#E9ECF0; --ink-2:#BFC6CF; --muted:#8B949F; --faint:#5F686F;
+  --line:#2A313A;
+  --ac:#4FB3B8; --crit:#E0715A; --good:#5FBF97;
+  --font-ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+  --font-data:ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font-ui);
+  font-size:14px;display:grid;place-items:center;-webkit-font-smoothing:antialiased;
+  -webkit-user-select:none;user-select:none;cursor:default}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+input{font:inherit;-webkit-user-select:text;user-select:text}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border-radius:6px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.card{width:400px;max-width:calc(100vw - 48px);padding:34px 32px 28px;text-align:center}
+.mark{width:42px;height:42px;margin:0 auto 18px;border-radius:11px;
+  background:linear-gradient(150deg,var(--ac),#2F5FD8);display:grid;place-items:center;
+  font-size:20px}
+h1{margin:0 0 5px;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.lede{margin:0 0 24px;color:var(--muted);font-size:13px;line-height:1.5}
+
+.field{margin-bottom:10px;text-align:left}
+.field label{display:block;font-size:11px;color:var(--faint);text-transform:uppercase;
+  letter-spacing:.07em;margin-bottom:5px}
+.field input{width:100%;background:var(--surface);border:1px solid var(--line);
+  border-radius:8px;padding:10px 12px;color:var(--ink);font-size:14px}
+.field input:focus{outline:none;border-color:var(--ac)}
+.field input.mono{font-family:var(--font-data);letter-spacing:.06em}
+
+.primary{width:100%;margin-top:6px;background:var(--ac);color:#0D1116;font-weight:600;
+  padding:11px;border-radius:8px}
+.primary:hover{filter:brightness(1.08)}
+.primary[disabled]{opacity:.5;cursor:default}
+.touch{width:100%;margin-bottom:12px;background:var(--surface);border:1px solid var(--line);
+  padding:11px;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:9px;
+  font-weight:500}
+.touch:hover{border-color:var(--ac);color:var(--ac)}
+.touch svg{width:17px;height:17px;flex:none}
+.link{color:var(--muted);font-size:12px;margin-top:14px;text-decoration:underline;
+  text-underline-offset:2px}
+.link:hover{color:var(--ink)}
+.rowbtns{display:flex;gap:8px;margin:10px 0 2px}
+.rowbtns button{flex:1;background:var(--surface);border:1px solid var(--line);
+  border-radius:7px;padding:8px 10px;font-size:12.5px;color:var(--ink-2)}
+.rowbtns button:hover{border-color:var(--ac);color:var(--ac)}
+.rowbtns button.done{border-color:var(--good);color:var(--good)}
+
+.sep{display:flex;align-items:center;gap:10px;margin:14px 0;color:var(--faint);font-size:11px;
+  text-transform:uppercase;letter-spacing:.08em}
+.sep::before,.sep::after{content:"";flex:1;height:1px;background:var(--line)}
+
+.msg{margin-top:14px;font-size:12.5px;line-height:1.5;padding:9px 12px;border-radius:7px;
+  text-align:left}
+.msg.bad{background:rgba(224,113,90,.13);color:var(--crit)}
+.msg.info{background:var(--surface-2);color:var(--ink-2)}
+
+.rk{font-family:var(--font-data);font-size:15px;letter-spacing:.08em;line-height:1.9;
+  background:var(--surface);border:1px dashed var(--ac);border-radius:9px;padding:16px 12px;
+  margin:6px 0 4px;color:var(--ac);word-break:break-all;cursor:text;
+  -webkit-user-select:all;user-select:all}
+.warn{font-size:12.5px;color:var(--ink-2);line-height:1.55;text-align:left;margin:14px 0 4px}
+.warn b{color:var(--ink)}
+.check{display:flex;gap:9px;align-items:flex-start;text-align:left;margin:16px 0 4px;
+  font-size:12.5px;color:var(--ink-2);cursor:pointer}
+.check input{margin-top:2px;accent-color:var(--ac);cursor:pointer}
+.hide{display:none}
+.spin{display:inline-block;width:13px;height:13px;border:2px solid rgba(255,255,255,.25);
+  border-top-color:currentColor;border-radius:50%;animation:sp .7s linear infinite;
+  vertical-align:-2px;margin-right:7px}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="mark">&#128215;</div>
+  <div id="view"></div>
+  <div id="msg"></div>
+</main>
+
+<script>
+const view = document.getElementById("view");
+const msgBox = document.getElementById("msg");
+let state = null;
+
+const esc = (s) => String(s).replace(/[&<>"]/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function say(text, kind = "bad") {
+  msgBox.innerHTML = text ? `<div class="msg ${kind}">${esc(text)}</div>` : "";
+}
+
+const FINGERPRINT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  stroke-width="1.7" stroke-linecap="round"><path d="M12 10v4m0 5.5c-1.2-1.6-1.8-3.5-1.8-5.5
+  a1.8 1.8 0 013.6 0c0 3 .8 5 2 6.4M6.6 17.6A9 9 0 015 12a7 7 0 0114 0c0 2-.3 3.6-.8 5
+  M8.2 5.6a7.8 7.8 0 018.6.6M3.4 9.2A9.1 9.1 0 015 6.7"/></svg>`;
+
+/* --------------------------------------------------------------- screens -- */
+
+function setupScreen() {
+  const carry = state.plaintextEntries > 0
+    ? `<div class="msg info">Found ${state.plaintextEntries} entr${state.plaintextEntries === 1 ? "y" : "ies"}
+       in your existing unencrypted diary. They will be moved in and encrypted.</div>`
+    : "";
+  view.innerHTML = `
+    <h1>Set a password</h1>
+    <p class="lede">This password encrypts your diary. Nothing can read it without
+      the password or your recovery key, not even at the file level.</p>
+    <div class="field"><label for="pw">Password</label>
+      <input id="pw" type="password" autofocus autocomplete="new-password"></div>
+    <div class="field"><label for="pw2">Confirm password</label>
+      <input id="pw2" type="password" autocomplete="new-password"></div>
+    <button class="primary" id="go">Encrypt my diary</button>
+    ${carry}`;
+
+  const submit = () => run("go", async () => {
+    const res = await window.pywebview.api.create(
+      document.getElementById("pw").value,
+      document.getElementById("pw2").value,
+    );
+    if (!res.ok) return say(res.error);
+    recoveryScreen(res.recovery, res.imported);
+  });
+  document.getElementById("go").onclick = submit;
+  onEnter(["pw", "pw2"], submit);
+}
+
+function recoveryScreen(recovery, imported) {
+  say("");
+  const moved = imported
+    ? `<div class="msg info">Moved ${imported} existing entr${imported === 1 ? "y" : "ies"} into the encrypted diary.</div>`
+    : "";
+  view.innerHTML = `
+    <h1>Save your recovery key</h1>
+    <p class="lede">This is shown once. It is the only way back in if you forget
+      your password.</p>
+    <div class="rk" id="rk">${esc(recovery)}</div>
+    <div class="rowbtns">
+      <button id="copy">Copy</button>
+      <button id="save">Save as file</button>
+    </div>
+    <p class="warn">Put it in your password manager now. We cannot show it again,
+      and <b>without it a forgotten password means the diary is gone.</b></p>
+    <label class="check"><input type="checkbox" id="ack">
+      I have saved my recovery key somewhere safe</label>
+    <button class="primary" id="go" disabled>Continue</button>
+    ${moved}`;
+
+  const ack = document.getElementById("ack");
+  const go = document.getElementById("go");
+  ack.onchange = () => { go.disabled = !ack.checked; };
+  // The page has no secure origin (pywebview loads it as raw HTML), so
+  // navigator.clipboard does not exist here. Python owns the pasteboard.
+  const copy = document.getElementById("copy");
+  copy.onclick = async () => {
+    const res = await window.pywebview.api.copy_text(recovery);
+    if (!res.ok) return say(res.error);
+    copy.textContent = "Copied";
+    copy.classList.add("done");
+    say("Recovery key copied to the clipboard.", "info");
+  };
+
+  const save = document.getElementById("save");
+  save.onclick = async () => {
+    const res = await window.pywebview.api.save_recovery_key(recovery);
+    if (!res.ok) return say(res.error);
+    if (res.cancelled) return;
+    save.textContent = "Saved";
+    save.classList.add("done");
+    say(`Saved to ${res.path}`, "info");
+  };
+  go.onclick = () => (state.touchIdAvailable ? touchIdOfferScreen() : enter());
+}
+
+function touchIdOfferScreen() {
+  say("");
+  const caveat = state.touchIdTier === "enforced"
+    ? `<p class="lede">The keychain releases your key only after the fingerprint
+        check passes. Your password keeps working either way.</p>`
+    : `<p class="lede">Your fingerprint is checked for real, but this build is not
+        signed with an Apple Developer ID, so the key sits in your login keychain
+        rather than behind an enforced gate. Convenience, not extra protection.</p>`;
+  view.innerHTML = `
+    <h1>Use Touch ID?</h1>
+    ${caveat}
+    <button class="touch" id="yes">${FINGERPRINT} Enable Touch ID</button>
+    <button class="link" id="no">Not now</button>`;
+
+  document.getElementById("yes").onclick = () => run("yes", async () => {
+    const res = await window.pywebview.api.enable_touch_id();
+    if (!res.ok) return say(res.error);
+    enter();
+  });
+  document.getElementById("no").onclick = enter;
+}
+
+function unlockScreen() {
+  const touch = state.touchIdEnrolled
+    ? `<button class="touch" id="tid">${FINGERPRINT} Unlock with Touch ID</button>
+       <div class="sep">or</div>`
+    : "";
+  view.innerHTML = `
+    <h1>Daybook</h1>
+    <p class="lede">Locked.</p>
+    ${touch}
+    <div class="field"><label for="pw">Password</label>
+      <input id="pw" type="password" autocomplete="current-password"></div>
+    <button class="primary" id="go">Unlock</button>
+    <button class="link" id="rec">Use recovery key instead</button>`;
+
+  const submit = () => run("go", async () => {
+    const res = await window.pywebview.api.unlock_password(document.getElementById("pw").value);
+    if (!res.ok) { document.getElementById("pw").value = ""; return say(res.error); }
+    enter();
+  });
+  document.getElementById("go").onclick = submit;
+  onEnter(["pw"], submit);
+  document.getElementById("rec").onclick = recoveryEntryScreen;
+
+  if (state.touchIdEnrolled) {
+    const tid = document.getElementById("tid");
+    tid.onclick = tryTouchId;
+    // Offer the fingerprint immediately: that is why it was enabled.
+    tryTouchId();
+  } else {
+    document.getElementById("pw").focus();
+  }
+}
+
+async function tryTouchId() {
+  say("");
+  const res = await window.pywebview.api.unlock_touch_id();
+  if (res.ok) return enter();
+  if (!res.silent) say(res.error);
+  const pw = document.getElementById("pw");
+  if (pw) pw.focus();
+}
+
+function recoveryEntryScreen() {
+  say("");
+  view.innerHTML = `
+    <h1>Recovery key</h1>
+    <p class="lede">The 30-character key from setup. Dashes and case do not matter.</p>
+    <div class="field"><label for="rk">Recovery key</label>
+      <input id="rk" class="mono" autofocus autocomplete="off"
+        placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"></div>
+    <button class="primary" id="go">Unlock</button>
+    <button class="link" id="back">Back to password</button>`;
+
+  const submit = () => run("go", async () => {
+    const res = await window.pywebview.api.unlock_recovery(document.getElementById("rk").value);
+    if (!res.ok) return say(res.error);
+    enter();
+  });
+  document.getElementById("go").onclick = submit;
+  onEnter(["rk"], submit);
+  document.getElementById("back").onclick = unlockScreen;
+}
+
+/* ----------------------------------------------------------------- glue --- */
+
+function onEnter(ids, fn) {
+  ids.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("keydown", (e) => { if (e.key === "Enter") fn(); });
+  });
+}
+
+/** Run an async action with a spinner on the named button. */
+async function run(buttonId, fn) {
+  const button = document.getElementById(buttonId);
+  const label = button ? button.innerHTML : "";
+  if (button) { button.disabled = true; button.innerHTML = `<span class="spin"></span>Working`; }
+  try {
+    await fn();
+  } catch (err) {
+    say(String(err && err.message ? err.message : err));
+  } finally {
+    if (button && document.body.contains(button)) {
+      button.disabled = false;
+      button.innerHTML = label;
+    }
+  }
+}
+
+async function enter() {
+  say("");
+  view.innerHTML = `<h1>Opening your diary</h1>
+    <p class="lede"><span class="spin"></span>One moment.</p>`;
+  const res = await window.pywebview.api.start();
+  if (!res.ok) return say(res.error);
+  window.location = res.url;
+}
+
+async function boot() {
+  const res = await window.pywebview.api.status();
+  if (!res.ok) return say(res.error);
+  state = res;
+  if (state.configured) unlockScreen();
+  else setupScreen();
+}
+
+window.addEventListener("pywebviewready", boot);
+</script>
+</body>
+</html>
