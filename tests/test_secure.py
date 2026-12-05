@@ -1,6 +1,9 @@
 """The encrypted database file: durability, isolation, and migration."""
 
 
+import subprocess
+import sys
+
 import pytest
 
 from daybook import crypto, db, secure, store
@@ -114,15 +117,22 @@ def test_a_second_os_process_is_refused_the_lock(tmp_path):
     first = secure.EncryptedDatabase(path, key)
     first.open()
     try:
-        # Simulate another live process by rewriting the lock to a pid that
-        # exists but is not ours, then clearing the in-process registry.
+        # Simulate another live process: start a real one (PID 1 does not
+        # exist on Windows), write its pid into the lock, then clear the
+        # in-process registry.
+        other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
         lock = path.with_suffix(path.suffix + ".lock")
-        lock.write_text("1")  # launchd: always alive, never us
+        lock.write_text(str(other.pid))
         secure._OPEN_IN_PROCESS.discard(lock.resolve())
 
         rival = secure.EncryptedDatabase(path, key)
-        with pytest.raises(secure.Locked, match="another Daybook process"):
-            rival.open()
+        try:
+            with pytest.raises(secure.Locked, match="another Daybook process"):
+                rival.open()
+            assert other.poll() is None, "the lock check must never kill the other process"
+        finally:
+            other.kill()
+            other.wait()
     finally:
         secure._OPEN_IN_PROCESS.discard(lock.resolve())
         first._lock._held = False

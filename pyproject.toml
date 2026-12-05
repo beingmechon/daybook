@@ -73,6 +73,8 @@ dev = [
     "httpx>=0.28",
     "pyinstaller>=6.11",
     "pytest>=8.3",
+    # Pinned so CI and local runs apply the same lint rules.
+    "ruff==0.15.10",
 ]
 
 [tool.pytest.ini_options]

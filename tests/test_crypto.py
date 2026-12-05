@@ -1,6 +1,7 @@
 """Key wrapping, recovery keys, and the encrypted file format."""
 
 import json
+import sys
 
 import pytest
 
@@ -149,6 +150,7 @@ def test_empty_password_is_refused(tmp_path):
         crypto.Vault.create(tmp_path / "v.json", "")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX mode bits; NTFS ACLs apply")
 def test_vault_file_is_owner_only(tmp_path):
     path = tmp_path / "v.json"
     crypto.Vault.create(path, "pw")
