@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import tempfile
+import threading
 from pathlib import Path
 
 from . import crypto
@@ -90,6 +92,11 @@ class EncryptedDatabase:
         self._key = master_key
         self._lock = LockFile(path.with_suffix(path.suffix + ".lock"))
         self._conn: sqlite3.Connection | None = None
+        #: Serialises every use of the shared in-memory connection. The API runs
+        #: sync routes on a thread pool, so parallel requests reach it at once.
+        self.mutex = threading.RLock()
+        #: ``total_changes`` at the last write to disk; -1 forces the next flush.
+        self._flushed_changes = -1
 
     # -- lifecycle ---------------------------------------------------------- #
 
@@ -110,7 +117,7 @@ class EncryptedDatabase:
                 db.seed_tenants(conn)
             conn.commit()
             self._conn = conn
-            self.flush()
+            self.flush(force=True)
             return conn
         except Exception:
             self._lock.release()
@@ -141,27 +148,44 @@ class EncryptedDatabase:
             )
         return crypto.decrypt(self._key, raw[len(MAGIC):], associated=MAGIC)
 
-    def flush(self) -> None:
-        """Encrypt the current state and replace the file atomically."""
-        if self._conn is None:
-            return
-        blob = self._conn.serialize()
-        payload = MAGIC + crypto.encrypt(self._key, blob, associated=MAGIC)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(self.path.suffix + ".tmp")
-        # Write, fsync, then rename: the diary is either the old file or the
-        # new one, never a half-written blob.
-        with open(tmp, "wb") as handle:
-            handle.write(payload)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, self.path)
+    def flush(self, force: bool = False) -> None:
+        """Encrypt the current state and replace the file atomically.
+
+        Skips the write when no row changed since the last flush, unless
+        ``force`` is set. Reads therefore do not re-encrypt the diary.
+        """
+        with self.mutex:
+            if self._conn is None:
+                return
+            changes = self._conn.total_changes
+            if not force and changes == self._flushed_changes:
+                return
+            blob = self._conn.serialize()
+            payload = MAGIC + crypto.encrypt(self._key, blob, associated=MAGIC)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            # Write, fsync, then rename: the diary is either the old file or the
+            # new one, never a half-written blob. A unique temp name means two
+            # writers can never rename or chmod each other's file.
+            fd, tmp_name = tempfile.mkstemp(
+                dir=self.path.parent, prefix=self.path.name + ".", suffix=".tmp"
+            )
+            tmp = Path(tmp_name)
+            try:
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(payload)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.chmod(tmp, 0o600)
+                os.replace(tmp, self.path)
+            except BaseException:
+                tmp.unlink(missing_ok=True)
+                raise
+            self._flushed_changes = changes
 
     def rekey(self, master_key: bytes) -> None:
         """Re-encrypt under a new master key."""
         self._key = master_key
-        self.flush()
+        self.flush(force=True)
 
     # -- import / export ----------------------------------------------------- #
 

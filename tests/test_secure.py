@@ -188,3 +188,34 @@ def test_corrupt_file_is_reported_clearly(tmp_path):
     database = secure.EncryptedDatabase(path, crypto.new_master_key())
     with pytest.raises(crypto.VaultCorrupt, match="not a Daybook encrypted database"):
         database.open()
+
+
+def test_parallel_sessions_do_not_race_on_the_temp_file(unlocked):
+    """The API serves sync routes on a thread pool; the web UI loads in parallel."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def write(i):
+        with db.session() as conn:
+            store.add_entry(conn, tenant="work", body=f"Parallel {i}")
+
+    def read(_):
+        with db.session() as conn:
+            store.list_tenants(conn)
+
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        futures = [pool.submit(write if i % 2 else read, i) for i in range(200)]
+        for f in futures:
+            f.result()  # re-raises any FileNotFoundError from a lost race
+
+    with db.session() as conn:
+        assert len(store.list_entries(conn, tenant="work", limit=5000)) == 100
+    assert not list(unlocked.path.parent.glob("*.tmp"))
+
+
+def test_a_read_only_session_does_not_rewrite_the_file(unlocked):
+    with db.session() as conn:
+        store.add_entry(conn, tenant="work", body="Written once")
+    before = unlocked.path.stat().st_mtime_ns
+    with db.session() as conn:
+        store.list_entries(conn, tenant="work")
+    assert unlocked.path.stat().st_mtime_ns == before

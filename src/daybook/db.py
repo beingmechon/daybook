@@ -108,14 +108,17 @@ def session(path: Path | None = None) -> Iterator[sqlite3.Connection]:
     opening a file of its own.
     """
     if _ACTIVE is not None and path is None:
-        conn = _ACTIVE.connection
-        try:
-            yield conn
-            conn.commit()
-            _ACTIVE.flush()
-        except Exception:
-            conn.rollback()
-            raise
+        # One shared connection: hold the mutex for the whole session so
+        # parallel API requests cannot interleave their statements or flushes.
+        with _ACTIVE.mutex:
+            conn = _ACTIVE.connection
+            try:
+                yield conn
+                conn.commit()
+                _ACTIVE.flush()
+            except Exception:
+                conn.rollback()
+                raise
         return
 
     conn = connect(path)
