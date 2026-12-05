@@ -107,6 +107,42 @@ is unlocked, anyone at your Mac can press the shortcut and add an entry, and
 The window refuses to do anything while the diary is locked; it cannot
 unlock it.
 
+## The local API and the MCP endpoint
+
+`day serve` and the app run an HTTP server on 127.0.0.1. Before 0.2.0 it had
+no authentication. Any process on the machine, including other users'
+processes, could read an unlocked diary, and a web page could too through
+DNS rebinding. Since 0.2.0:
+
+- **Token.** `/api/*` and `/mcp` need the token in the `api-token` file, as
+  a bearer header or as the `daybook_token` cookie. The file has mode 0600,
+  so other users cannot read it. `DAYBOOK_TOKEN` overrides it.
+- **Host check.** The server answers only to loopback `Host` names. A page on
+  `evil.example` that resolves to 127.0.0.1 gets 421.
+- **Origin check.** A browser request from any other origin gets 403.
+- **Cookie.** The web UI gets an `HttpOnly`, `SameSite=Strict` cookie only
+  from a link that carries the token, which `day serve` prints.
+
+Processes that run as you can read the token file. That is the same trust
+boundary as the diary file itself.
+
+## AI clients (MCP)
+
+- An AI client sends what it reads to its model provider. `day mcp` shows
+  only the tenants in `mcp.json` (default: work). Change them with
+  `day mcp share`.
+- The MCP server never asks for the password and has no tool that takes it.
+  To unlock an encrypted diary it uses a running, unlocked `day serve`, the
+  key stored by `day keyring`, or Touch ID. Otherwise its tools return an
+  error that says what to run.
+- `day keyring` stores the master key in the OS credential store. It is the
+  convenience tier on every OS: anything that runs as you while you are
+  logged in can read it. Leave it off if that is not acceptable, and run
+  `day serve` when you want an AI client to reach the diary.
+- `daybook_delete_entry` needs `confirm=true`, and every tool declares MCP
+  hints, so clients can ask you before a change. Hints are advice to the
+  client, not enforcement.
+
 ## What is deliberately not protected
 
 - **Memory.** While unlocked, the database is decrypted in RAM. Anything that

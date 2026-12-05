@@ -25,6 +25,7 @@ def bridge(tmp_path, monkeypatch):
         lambda: keychain.Availability(True, keychain.CONVENIENCE),
     )
 
+    pytest.importorskip("webview", reason="needs the desktop extra (pywebview)")
     from daybook.desktop import Bridge
 
     instance = Bridge()

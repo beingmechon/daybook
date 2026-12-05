@@ -1,0 +1,24 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.beingmechon/daybook",
+  "title": "Daybook",
+  "description": "Local-first, encrypted diary and work log. Log and read entries from any AI client.",
+  "repository": {
+    "url": "https://github.com/beingmechon/daybook",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/beingmechon/daybook",
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "daybook-diary",
+      "version": "0.2.0",
+      "runtimeHint": "uvx",
+      "transport": { "type": "stdio" },
+      "packageArguments": [
+        { "type": "positional", "value": "mcp" }
+      ]
+    }
+  ]
+}

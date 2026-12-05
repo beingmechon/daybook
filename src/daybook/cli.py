@@ -21,6 +21,8 @@ cli = typer.Typer(
 )
 tenant_cli = typer.Typer(no_args_is_help=True, help="Inspect and manage tenants.")
 cli.add_typer(tenant_cli, name="tenant")
+mcp_cli = typer.Typer(help="Connect AI clients (Claude, Kiro, VS Code, Cursor, ...) over MCP.")
+cli.add_typer(mcp_cli, name="mcp")
 
 out = Console()
 err = Console(stderr=True)
@@ -39,7 +41,14 @@ def _open_diary() -> None:
         return
 
     session = None
-    if keychain_ready():
+    from . import keystore
+
+    if keystore.is_enrolled():
+        try:
+            session = unlock_mod.with_keyring()
+        except (LookupError, unlock_mod.crypto.BadPassword):
+            session = None
+    if session is None and keychain_ready():
         try:
             session = unlock_mod.with_touch_id("unlock your Daybook")
         except (PermissionError, LookupError):
@@ -239,14 +248,27 @@ def rm(entry_id: Annotated[int, typer.Argument(help="Entry id, shown as #N.")]) 
 def serve(
     host: Annotated[str, typer.Option("--host")] = config.DEFAULT_HOST,
     port: Annotated[int, typer.Option("--port", "-p")] = config.DEFAULT_PORT,
-    reload: Annotated[bool, typer.Option("--reload", help="Restart on code changes.")] = False,
+    reload: Annotated[bool, typer.Option("--reload", help="Restart on code changes (plaintext diary only).")] = False,
+    print_url: Annotated[bool, typer.Option("--print-url", help="Print the sign-in link and exit.")] = False,
+    open_browser: Annotated[bool, typer.Option("--open", help="Open the web UI in your browser.")] = False,
 ) -> None:
-    """Serve the web UI and API."""
+    """Serve the web UI, the JSON API and the MCP endpoint (/mcp)."""
+    token = config.api_token()
+    url = f"http://{host}:{port}/?token={token}"
+    if print_url:
+        out.print(url)
+        return
     import uvicorn
 
     _open_diary()
-    out.print(f"[bold]Daybook[/] http://{host}:{port}   [dim]db {config.db_path()}[/]")
-    uvicorn.run("daybook.api:app", host=host, port=port, reload=reload, log_level="warning")
+    out.print(f"[bold]Daybook[/] http://{host}:{port}   [dim]data {config.data_dir()}[/]")
+    out.print(f"  web UI  {url}")
+    out.print(f"  MCP     http://{host}:{port}/mcp  [dim](Authorization: Bearer <token in {config.token_path()}>)[/]")
+    if open_browser:
+        import webbrowser
+
+        webbrowser.open(url)
+    uvicorn.run("daybook.api:create_app", factory=True, host=host, port=port, reload=reload, log_level="warning")
 
 
 @tenant_cli.command("list")
@@ -408,6 +430,43 @@ def change_password() -> None:
     out.print("[green]password changed[/] [dim]the diary itself was not re-encrypted[/]")
 
 
+@cli.command("keyring")
+def keyring_cmd(
+    disable: Annotated[bool, typer.Option("--disable", help="Forget the stored key.")] = False,
+) -> None:
+    """Remember the key in the OS credential store (macOS, Windows, Linux).
+
+    Lets background apps unlock without a password: `day mcp` started by an
+    AI client, `day serve` and scheduled jobs. Anything that runs as you while
+    you are logged in can then read the diary. Turn it off with --disable.
+    """
+    from . import keystore
+    from . import unlock as _u
+
+    if disable:
+        keystore.forget()
+        out.print("[green]Stored key forgotten.[/] Background apps need you to unlock again.")
+        return
+    usable, reason = keystore.available()
+    if not usable:
+        _die(reason)
+    if not _u.crypto.Vault.exists(_u.vault_path()):
+        _die("the diary is not encrypted, so there is no key to store. "
+             "Background apps can already open it.")
+    password = typer.prompt("Password", hide_input=True)
+    try:
+        session = _u.with_password(password)
+    except _u.crypto.BadPassword:
+        _die("wrong password")
+    try:
+        session.enable_keyring()
+    finally:
+        session.close()
+    out.print("[green]Key stored in the OS credential store.[/]")
+    out.print("[dim]Background apps such as `day mcp` can now unlock the diary while "
+              "you are logged in. Undo with: day keyring --disable[/]")
+
+
 @cli.command("touchid")
 def touch_id(
     disable: Annotated[bool, typer.Option("--disable", help="Forget the stored key.")] = False,
@@ -492,5 +551,123 @@ def recovery(
         pass
 
 
+@mcp_cli.callback(invoke_without_command=True)
+def mcp_root(ctx: typer.Context) -> None:
+    """Run the MCP server over stdio. AI clients start this command themselves.
+
+    It prints nothing on stdout except MCP messages.
+    """
+    if ctx.invoked_subcommand is None:
+        from .mcp_server import run_stdio
+
+        run_stdio()
+
+
+def _client_or_die(name: str):
+    from . import clients
+
+    known = clients.all_clients()
+    if name not in known:
+        _die(f"unknown client '{name}'. Known: {', '.join(known)}")
+    return known[name]
+
+
+@mcp_cli.command("clients")
+def mcp_clients() -> None:
+    """List the AI clients that `day mcp install` and `day mcp config` know."""
+    from . import clients
+
+    table = Table(box=None, pad_edge=False)
+    table.add_column("client")
+    table.add_column("name")
+    table.add_column("install")
+    table.add_column("config file", overflow="fold")
+    for c in clients.all_clients().values():
+        how = {"print": "print only", "cli": "via claude CLI"}.get(c.kind, "yes")
+        table.add_row(c.key, c.label, how, str(c.path or ""))
+    out.print(table)
+
+
+@mcp_cli.command("config")
+def mcp_config(
+    client: Annotated[str, typer.Argument(help="Client key; see `day mcp clients`.")],
+    uvx: Annotated[bool, typer.Option("--uvx", help="Launch with `uvx --from daybook-diary` instead of this install.")] = False,
+) -> None:
+    """Print the config snippet for an AI client."""
+    from . import clients
+
+    c = _client_or_die(client)
+    command, args = clients.launch_command(use_uvx=uvx)
+    if c.path:
+        err.print(f"[dim]{c.label}: {c.path}[/]")
+    if c.note:
+        err.print(f"[dim]{c.note}[/]")
+    print(c.snippet(command, args))
+
+
+@mcp_cli.command("install")
+def mcp_install(
+    client: Annotated[str, typer.Argument(help="Client key; see `day mcp clients`.")],
+    uvx: Annotated[bool, typer.Option("--uvx", help="Launch with `uvx --from daybook-diary` instead of this install.")] = False,
+) -> None:
+    """Add Daybook to an AI client's MCP config (keeps a .bak of the old file)."""
+    from . import clients
+
+    c = _client_or_die(client)
+    command, args = clients.launch_command(use_uvx=uvx)
+    try:
+        done = clients.install(c, command, args)
+    except ValueError as exc:
+        _die(str(exc))
+    out.print(f"[green]{c.label}:[/] {done}")
+    if c.note:
+        out.print(f"[dim]{c.note}[/]")
+    out.print("[dim]Restart the client, or reload its MCP servers, to pick it up.[/]")
+    _mcp_unlock_hint()
+
+
+def _mcp_unlock_hint() -> None:
+    from . import keystore
+    from . import unlock as _u
+
+    if _u.is_encrypted_diary() and not keystore.is_enrolled() and not keychain_ready():
+        out.print("[yellow]Your diary is encrypted.[/] AI clients can use it while `day serve` "
+                  "runs unlocked, or always after you run: [bold]day keyring[/]")
+
+
+@mcp_cli.command("share")
+def mcp_share(
+    tenants: Annotated[list[str] | None, typer.Argument(help="Tenant slugs AI clients may see.")] = None,
+    all_tenants: Annotated[bool, typer.Option("--all", help="Share every tenant.")] = False,
+) -> None:
+    """Choose which tenants AI clients can read and write. Default: work.
+
+    An AI client sends what it reads to its model provider, so share only
+    what you are happy to send.
+    """
+    from . import mcp_server
+
+    if all_tenants:
+        mcp_server.set_shared_tenants(None)
+    elif tenants:
+        _open_diary()
+        with db.session() as conn:
+            known = {t["slug"] for t in store.list_tenants(conn)}
+        unknown = [t for t in tenants if t not in known]
+        if unknown:
+            _die(f"unknown tenant: {', '.join(unknown)}")
+        mcp_server.set_shared_tenants(tenants)
+    shared = mcp_server.shared_tenants()
+    out.print("Shared with AI clients: " + ("[bold]all tenants[/]" if shared is None else
+                                              ", ".join(shared) or "[dim]none[/]"))
+
+
 def main() -> None:
+    import sys
+
+    if sys.platform == "win32":
+        # Windows consoles may default to a legacy code page; entries hold any text.
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8", errors="replace")
     cli()

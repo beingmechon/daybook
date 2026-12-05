@@ -1,6 +1,7 @@
 """Key wrapping, recovery keys, and the encrypted file format."""
 
 import json
+import sys
 
 import pytest
 
@@ -24,11 +25,13 @@ def test_wrong_password_is_rejected(tmp_path):
 
 def test_master_key_never_appears_in_the_vault_file(tmp_path):
     path = tmp_path / "v.json"
-    _, master, recovery = crypto.Vault.create(path, "pw")
+    # A long password: a 2-byte one appears in random base64 by chance.
+    password = "correct-horse-battery-staple"
+    _, master, recovery = crypto.Vault.create(path, password)
     raw = path.read_bytes()
     assert master not in raw
     assert recovery.encode() not in raw
-    assert b"pw" not in raw
+    assert password.encode() not in raw
 
 
 def test_recovery_key_shape_and_entropy():
@@ -147,6 +150,7 @@ def test_empty_password_is_refused(tmp_path):
         crypto.Vault.create(tmp_path / "v.json", "")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX mode bits; NTFS ACLs apply")
 def test_vault_file_is_owner_only(tmp_path):
     path = tmp_path / "v.json"
     crypto.Vault.create(path, "pw")

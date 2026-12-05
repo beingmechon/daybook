@@ -26,7 +26,8 @@ What it does:
 
 How it reaches the diary, in order:
 1. A running, unlocked ``day serve`` (DAYBOOK_HOST / DAYBOOK_PORT, default 127.0.0.1:8420).
-2. Touch ID, if enrolled (``day touchid``). macOS shows the prompt; tap once.
+2. The key stored by ``day keyring`` (any OS), or Touch ID (``day touchid``).
+   A plaintext diary opens directly.
 3. Neither: a macOS notification asks you to unlock. The next run catches up.
 """
 from __future__ import annotations
@@ -43,8 +44,15 @@ import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
-CONFIG = Path(os.environ.get("DAYBOOK_EOD_CONFIG", Path.home() / ".daybook" / "eod.json")).expanduser()
-STATE = Path.home() / ".daybook" / "eod-state.json"
+try:
+    from daybook import config as _daybook_config
+
+    DATA = _daybook_config.data_dir()
+except ImportError:  # run with a Python that cannot import daybook
+    _daybook_config = None
+    DATA = Path.home() / ".daybook"
+CONFIG = Path(os.environ.get("DAYBOOK_EOD_CONFIG", DATA / "eod.json")).expanduser()
+STATE = DATA / "eod-state.json"
 API = f"http://{os.environ.get('DAYBOOK_HOST', '127.0.0.1')}:{os.environ.get('DAYBOOK_PORT', '8420')}"
 
 
@@ -209,8 +217,11 @@ def build_entries(day: dt.date, projects: dict[str, dict]) -> list[dict]:
 class ApiBackend:
     def _call(self, method, path, payload=None):
         data = json.dumps(payload).encode() if payload is not None else None
-        req = urllib.request.Request(API + path, data=data, method=method,
-                                     headers={"Content-Type": "application/json"})
+        headers = {"Content-Type": "application/json"}
+        token = _daybook_config.api_token(create=False) if _daybook_config else None
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        req = urllib.request.Request(API + path, data=data, method=method, headers=headers)
         with urllib.request.urlopen(req, timeout=10) as r:
             return json.loads(r.read() or "null")
 
@@ -238,18 +249,29 @@ class ApiBackend:
         pass
 
 
-class TouchIdBackend:
+class UnlockedBackend:
+    """Open the diary in this process: plaintext, or unlocked by keyring / Touch ID."""
+
     def __init__(self):
         from daybook import db, store, unlock
 
         self._db, self._store = db, store
-        self._session = unlock.with_touch_id("log today's work to Daybook")
+        self._session = None
+        if unlock.is_encrypted_diary():
+            self._session = unlock.unattended()
+            if self._session is None:
+                raise RuntimeError("no stored key, or Touch ID was cancelled")
+        else:
+            db.init()
 
     @staticmethod
     def available() -> bool:
         try:
-            from daybook import keychain
-            return keychain.availability().usable and keychain.is_enrolled()
+            from daybook import keychain, keystore, unlock
+
+            if not unlock.is_encrypted_diary():
+                return True
+            return keystore.is_enrolled() or (keychain.availability().usable and keychain.is_enrolled())
         except Exception:  # noqa: BLE001
             return False
 
@@ -270,15 +292,19 @@ class TouchIdBackend:
             self._store.update_entry(conn, entry_id, **payload)
 
     def close(self):
-        self._session.close()
+        if self._session is not None:
+            self._session.close()
 
 
 def open_backend():
     api = ApiBackend()
     if api.available():
         return api, "day serve"
-    if TouchIdBackend.available():
-        return TouchIdBackend(), "Touch ID"
+    if UnlockedBackend.available():
+        try:
+            return UnlockedBackend(), "stored key"
+        except Exception as exc:  # noqa: BLE001
+            log(f"could not unlock: {exc}")
     return None, None
 
 
@@ -355,7 +381,7 @@ def main() -> int:
 
     backend, via = open_backend()
     if backend is None:
-        msg = f"{len(entries)} entries are waiting. Run `day serve` and unlock, or set up `day touchid`."
+        msg = f"{len(entries)} entries are waiting. Run `day serve` and unlock, or run `day keyring` once."
         log("diary locked: " + msg)
         notify(msg)
         return 1

@@ -20,7 +20,10 @@ def client(tmp_path, monkeypatch):
 
     monkeypatch.setenv("DAYBOOK_DB", str(tmp_path / "api.db"))
     monkeypatch.setenv("DAYBOOK_HOME", str(tmp_path))
+    from daybook import config
     from daybook.api import create_app
 
-    with TestClient(create_app()) as c:
+    token = config.api_token()
+    with TestClient(create_app(), base_url="http://127.0.0.1",
+                    headers={"Authorization": f"Bearer {token}"}) as c:
         yield c
