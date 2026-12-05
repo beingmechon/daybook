@@ -220,6 +220,44 @@ Moving an entry between tenants revalidates its fields against the
 destination. Fields that do not exist there are dropped rather than carried
 along as dead weight.
 
+## End-of-day logger
+
+`scripts/eod_log.py` writes your day's git work to Daybook. It reads your
+commits from every git repository under one folder and writes one Work entry
+per project per day. Clones of one repository count once.
+
+Preview a day. This writes nothing:
+
+```bash
+~/.local/share/uv/tools/daybook/bin/python scripts/eod_log.py --dry-run --day 2026-12-05
+```
+
+Run it without `--dry-run` to write the entries. A run covers the days since
+the last successful run, up to 14 days. Entries that the script wrote carry
+the text `(auto-logged by eod_log)`. Later runs update those entries and do
+not add duplicates.
+
+The script needs the diary unlocked. It uses a running `day serve` first.
+If no server runs, it uses Touch ID when you enabled it with `day touchid`.
+If neither is available, it shows a macOS notification and writes nothing.
+It never stores your password.
+
+Settings are in `~/.daybook/eod.json`. All keys are optional:
+
+```json
+{
+  "projects_dir": "~/Projects",
+  "authors": ["your-git-name", "you@example.com"],
+  "tenant": "work",
+  "first_day": "2026-01-01",
+  "aliases": {"remote-repo-name": "Project name"}
+}
+```
+
+To run it every evening, load a launchd agent that runs the command above
+with `StartCalendarInterval` (for example 19:00) and `RunAtLoad`. launchd
+runs a time that the Mac slept through when the Mac wakes.
+
 ## Development
 
 ```bash
