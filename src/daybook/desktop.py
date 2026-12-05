@@ -15,7 +15,7 @@ from typing import Any
 
 import webview
 
-from . import clipboard, config, crypto, db, hotkey, keychain, menubar, secure, store, unlock
+from . import clipboard, config, crypto, db, hotkey, menubar, secure, store, unlock
 from .tenants import ValidationError
 
 WINDOW_TITLE = "Daybook"
@@ -283,7 +283,7 @@ class Bridge:
             if not self._server_started.wait(timeout=20):
                 return {"ok": False, "error": "The diary server did not start."}
         menubar.set_symbol(SYMBOL_UNLOCKED)
-        return {"ok": True, "url": f"http://127.0.0.1:{self.port}/"}
+        return {"ok": True, "url": f"http://127.0.0.1:{self.port}/?token={config.api_token()}"}
 
     def _serve(self) -> None:
         import uvicorn

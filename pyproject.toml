@@ -1,30 +1,71 @@
 [project]
-name = "daybook"
-version = "0.1.0"
-description = "Self-hosted, tenant-scoped diary for logging day-to-day activity"
+name = "daybook-diary"
+version = "0.2.0"
+description = "Local-first, encrypted diary and work log with a CLI, web UI and MCP server for AI clients"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "bharanishraj", email = "bharanishraj@gmail.com" }
 ]
 requires-python = ">=3.12"
+keywords = ["diary", "journal", "worklog", "mcp", "ai", "cli", "encryption", "local-first"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Office/Business",
+    "Topic :: Utilities",
+]
 dependencies = [
     "cryptography>=44",
     "fastapi>=0.115",
-    "pyobjc-framework-localauthentication>=10.3",
-    "pyobjc-framework-security>=10.3",
-    "pywebview>=5.3",
+    "keyring>=25.5",
+    "mcp>=2.3,<3",
+    "platformdirs>=4.3",
     "rich>=13.9",
     "typer>=0.15",
     "uvicorn[standard]>=0.32",
 ]
 
+[project.optional-dependencies]
+# The desktop window, menu bar and global shortcut.
+desktop = [
+    "pywebview>=5.3",
+]
+# Touch ID unlock on macOS.
+touchid = [
+    "pyobjc-framework-localauthentication>=10.3; sys_platform == 'darwin'",
+    "pyobjc-framework-security>=10.3; sys_platform == 'darwin'",
+]
+
+[project.urls]
+Homepage = "https://github.com/beingmechon/daybook"
+Repository = "https://github.com/beingmechon/daybook"
+Issues = "https://github.com/beingmechon/daybook/issues"
+Changelog = "https://github.com/beingmechon/daybook/releases"
+
 [project.scripts]
 day = "daybook.cli:main"
 daybook = "daybook.cli:main"
+# Same command under the package name, so `uvx daybook-diary mcp` works.
+daybook-diary = "daybook.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11.3,<0.12.0"]
 build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# The distribution is daybook-diary; the import package stays daybook.
+module-name = "daybook"
 
 [dependency-groups]
 dev = [

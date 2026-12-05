@@ -1,6 +1,5 @@
 """The encrypted database file: durability, isolation, and migration."""
 
-import sqlite3
 
 import pytest
 

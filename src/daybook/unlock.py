@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import config, crypto, db, keychain, secure
+from . import config, crypto, db, keychain, keystore, secure
 
 
 def vault_path() -> Path:
@@ -108,6 +108,13 @@ class Session:
     def disable_touch_id(self) -> None:
         keychain.forget()
 
+    def enable_keyring(self) -> None:
+        """Store the key in the OS credential store (any OS)."""
+        keystore.store(self._master_key)
+
+    def disable_keyring(self) -> None:
+        keystore.forget()
+
     # -- migration ----------------------------------------------------------- #
 
     def import_plaintext(self) -> int:
@@ -153,3 +160,45 @@ def with_touch_id(prompt: str = keychain.PROMPT) -> Session:
         keychain.forget()
         raise
     return _open(vault, master_key)
+
+
+def with_keyring() -> Session:
+    """Unlock silently with the key stored by ``day keyring``.
+
+    Raises LookupError when no key is stored. A stale key (the diary was
+    reset) is dropped, and BadPassword is raised.
+    """
+    vault = crypto.Vault.load(vault_path())
+    master_key = keystore.retrieve()
+    if master_key is None:
+        raise LookupError("no key stored in the OS credential store")
+    try:
+        vault.verify(master_key)
+    except crypto.BadPassword:
+        keystore.forget()
+        raise
+    return _open(vault, master_key)
+
+
+def is_encrypted_diary() -> bool:
+    return crypto.Vault.exists(vault_path())
+
+
+def unattended() -> Session | None:
+    """Unlock without a terminal: the OS keyring first, then Touch ID.
+
+    Returns None when neither is set up, or when Touch ID was cancelled.
+    Background processes (``day mcp``, scheduled jobs) use this. They never
+    ask for the password.
+    """
+    if keystore.is_enrolled():
+        try:
+            return with_keyring()
+        except (LookupError, crypto.BadPassword):
+            pass
+    if keychain.availability().usable and keychain.is_enrolled():
+        try:
+            return with_touch_id("let an app read your Daybook")
+        except Exception:  # noqa: BLE001 - cancelled, no sensor, stale key
+            return None
+    return None
